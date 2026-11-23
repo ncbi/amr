@@ -28,7 +28,7 @@ jobs:
         - name: Setup dependencies
           uses: ./.github/actions/setup-cpp
         - name: download
-          run: bash -x .github/workflows/get_binary_release.sh
+          run: bash .github/workflows/get_binary_release.sh
         - name: Software and db version
           run: ./amrfinder --database_version
         - name: Run tests
