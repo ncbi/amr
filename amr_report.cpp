@@ -919,33 +919,41 @@ public:
         	                   : "BLAST"
         	           );
       // PD-2088, PD-2320
-      bool suffix = true;
-	    if (   (   method == "BLAST" 
-    	        || method == partial_Method
-    	        || method == partialContigEnd_Method
-    	       ) 
-	      //&& ! sProt  // Redundant
+	    if (   method == "BLAST" 
+	        && ! sProt
+	        && findDisruption (Disruption::eFrameshift)
 	       )
-	    {
-	      if (sInternalStop)
-	      {
-	        method = internalStop_Method;	
-  	      suffix = false;
-	      }
-	    #if 0
-	      else if (hasLongDisruption (10))  // PAR 
-	      {
-	        method = "DISRUPTED";
-	        suffix = false;
-	      }
-	    #endif
-	    }
-	    if (suffix && method != "HMM")
-	      method += (sProt ? "P" : "X");	 
+        method = frameshift_Method;  // PD-5880
+      else
+      {
+        bool suffix = true;
+  	    if (   method == "BLAST" 
+      	    || method == partial_Method
+      	    || method == partialContigEnd_Method
+  	       )
+  	    {
+  	      if (sInternalStop)
+  	      {
+  	        method = internalStop_Method;	
+    	      suffix = false;
+  	      }
+  	    #if 0
+  	      else if (hasLongDisruption (10))  // PAR 
+  	      {
+  	        method = "DISRUPTED";
+  	        suffix = false;
+  	      }
+  	    #endif
+  	    }
+  	    if (suffix && method != "HMM")
+  	      method += (sProt ? "P" : "X");	 
+  	  }
+    #if 0
 	    if (   method == "BLASTX" 
 	        && findDisruption (Disruption::eFrameshift)
 	       )
         method = frameshift_Method;
+    #endif
 	    return method;
 	  }
 	  // PD-736
