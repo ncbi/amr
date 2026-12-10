@@ -551,12 +551,12 @@ struct ThisApplication final : ShellApplication
   
   
   
-  void prepare_fasta_extract (const StringVector &columns,
+  void prepare_fasta_extract (const TextTable &amrTab,
+                              const StringVector &columns,
                               const string &tmpSuf,
                               bool saveHeader) const
-  // Input: tmp + "/amr"
   {
-    TextTable t (tmp + "/amr");
+    TextTable t (amrTab);
     t. qc ();
     t. filterColumns (columns);
     t. rows. filterValue ([] (const StringVector& row) { return row [0] == na; });
@@ -1532,9 +1532,9 @@ struct ThisApplication final : ShellApplication
 
 
     // postprocessOutput()
+    TextTable amrTab (tmp + "/amr");
+    postprocessOutput (db, dna, gff, dna_flat, gencode, qcS, amrTab);
     {
-      TextTable amrTab (tmp + "/amr");
-      postprocessOutput (db, dna, gff, dna_flat, gencode, qcS, amrTab);
       Cout out (output);
  		  amrTab. saveText (*out);
     }
@@ -1554,17 +1554,17 @@ struct ThisApplication final : ShellApplication
 
     if (! emptyArg (prot_out))
     {
-      prepare_fasta_extract (StringVector {prot_colName, genesymbol_colName, elemName_colName}, "prot_out", false);
+      prepare_fasta_extract (amrTab, StringVector {prot_colName, genesymbol_colName, elemName_colName}, "prot_out", false);
       exec (fullProg ("fasta_extract") + prot_flat + " " + tmp + "/prot_out -aa" + qcS + " -log " + logFName + " > " + prot_out, logFName);  
     }
     if (! emptyArg (dna_out))
     {
-      prepare_fasta_extract (StringVector {contig_colName, start_colName, stop_colName, strand_colName, genesymbol_colName, elemName_colName}, "dna_out", false);
+      prepare_fasta_extract (amrTab, StringVector {contig_colName, start_colName, stop_colName, strand_colName, genesymbol_colName, elemName_colName}, "dna_out", false);
       exec (fullProg ("fasta_extract") + dna_flat + " " + tmp + "/dna_out" + qcS + " -log " + logFName + " > " + dna_out, logFName);  
     }
     if (! emptyArg (dnaFlank5_out))
     {
-      prepare_fasta_extract (StringVector {contig_colName, start_colName, stop_colName, strand_colName, genesymbol_colName, elemName_colName}, "dna_out", true);
+      prepare_fasta_extract (amrTab, StringVector {contig_colName, start_colName, stop_colName, strand_colName, genesymbol_colName, elemName_colName}, "dna_out", true);
       //                                   0               1              2             3
       TextTable t (tmp + "/dna_out");
       t. qc ();
