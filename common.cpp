@@ -932,39 +932,49 @@ bool matches (const string &hay,
 
 
 
-void replace (string &s,
+bool replace (string &s,
               char from,
               char to)
 {
+  bool res = false;
   for (char& c : s)
 	  if (c == from)
+	  {
 	  	c = to;
+	  	res = true;
+	  }
+	return res;
 }
 
 
 
-void replace (string &s,
+bool replace (string &s,
               const string &fromAnyChars,
               char to)
 {
+  bool res = false;
   for (char& c : s)
 	  if (charInSet (c, fromAnyChars))
+	  {
 	  	c = to;
+	  	res = true;
+	  }
+	return res;
 }
 
 
 
-void replaceStr (string &s,
+bool replaceStr (string &s,
                  const string &from,
                  const string &to)
 {
   ASSERT (! from. empty ());
 
   if (from == to)
-    return;
+    return false;
 
+  bool res = false;
   const bool inside = contains (to, from);
-
   size_t start = 0;
   for (;;)
   {
@@ -973,7 +983,10 @@ void replaceStr (string &s,
       break;
     s. replace (pos, from. size (), to);
     start = pos + (inside ? to. size () : 0);
+    res = true;
   }
+  
+  return res;
 }
 
 
@@ -1662,18 +1675,11 @@ bool getChar (istream &is,
 {
   QC_ASSERT (is. good ());
 
-  const int i = is. get ();
-  c = EOF;
-  if (i == c)
-  {
-    QC_ASSERT (is. eof ());
-    return false;
-  }
-  if (! (i >= 0 && i <= 255))
-    throw runtime_error (FUNC "Cannot read character: " + to_string (i));
-  c = static_cast<char> (i);
-
-  return true;
+  if (int2char (is. get (), c))
+    return true;
+    
+  QC_ASSERT (is. eof ());
+  return false;
 }
 
 
@@ -1681,12 +1687,13 @@ bool getChar (istream &is,
 void skipLine (istream &is)
 {
   char c;
-  while (getChar (is, c) && c != '\n')  // UNIX
+  while (getChar (is, c) && c != '\n')  
     ;
 }
 
 
 
+#if 0
 void readLine (istream &is,
                string &s)
 {
@@ -1696,11 +1703,12 @@ void readLine (istream &is,
     char c;
     if (! getChar (is, c))
       break;
-	  if (c == '\n')  // UNIX
+	  if (c == '\n')  
 	  	break;
 	  s += c;
 	}
 }
+#endif
 
 
 
@@ -1903,7 +1911,7 @@ Threads::Threads (size_t threadsToStart_arg,
 Threads::~Threads ()
 {
   {
-    Progress prog (threads. size () + 1, ! quiet);
+    Progress prog ((uint) threads. size () + 1, ! quiet);
     const string step ("consecutive threads finished");
     prog (step);  // Main thread
     for (auto& t : threads)
@@ -2219,8 +2227,8 @@ size_t Progress::beingUsed = 0;
 
 
 
-Progress::Progress (size_t n_max_arg,
-	                  size_t displayPeriod_arg)
+Progress::Progress (uint n_max_arg,
+	                  uint displayPeriod_arg)
 : n_max (n_max_arg)
 , active (enabled () && displayPeriod_arg && (! n_max_arg || displayPeriod_arg <= n_max_arg))
 , displayPeriod (displayPeriod_arg)
@@ -2339,11 +2347,23 @@ Input::Input (istream &is_arg,
 
 
 
+void Input::setBuffer (streamsize bufSize)
+{
+  QC_ASSERT (is);
+  QC_ASSERT (bufSize);
+  
+  delete [] buffer;
+  buffer = new char [bufSize];
+  QC_ASSERT (is->rdbuf ());
+  is->rdbuf () -> pubsetbuf (buffer, bufSize);
+}
+
+
 void Input::reset ()
 {
-  ASSERT (is);
-  ASSERT (is->good ());
+  QC_ASSERT (is);
 
+//QC_ASSERT (is->good ());  
   is->seekg (0);
   QC_ASSERT (is->good ());
 
@@ -2357,8 +2377,8 @@ void Input::reset ()
 
 bool LineInput::nextLine ()
 {
-  ASSERT (is);
-
+  QC_ASSERT (is);
+  
 	if (eof)
 	{
 		line. clear ();
@@ -2367,26 +2387,26 @@ bool LineInput::nextLine ()
 
   try
 	{
-    getline (*is, line);  // faster than readLine(*is,line)
-
-		eof = is->eof ();
-		if (! eof)
-			lineNum++;
-
-  	const bool end = line. empty () && eof;
-
-    trimTailAt (line, commentStart);
-  //trimTrailing (line);
-
-  	if (! end)
-  		prog ();
-
-  	return ! end;
+    getline (*is, line); 
   }
   catch (const exception &e)
   {
     throw runtime_error ("Reading line " + to_string (lineNum + 1) + ":\n" + line + "\n" + e. what ());
   }
+
+  eof = is->eof ();  
+	if (! eof)
+		lineNum++;
+
+	const bool end = line. empty () && eof;
+
+  trimTailAt (line, commentStart);
+//trimTrailing (line);
+
+	if (! end)
+		prog (displayLines ? line : noString);
+
+	return ! end;
 }
 
 
@@ -2396,33 +2416,32 @@ bool LineInput::nextLine ()
 
 char CharInput::get ()
 {
-  ASSERT (is);
-
+  QC_ASSERT (is);
+  
   const char c = (char) is->get ();
+  eof = is->eof ();
 
-	eof = is->eof ();
-  QC_ASSERT (eof == (c == (char) EOF));
 	if (! eof)
-	  tp. inc (c == '\n');  // UNIX
+	  tp. inc (c == '\n');  
+
 	ungot = false;
 
   if (tp. eol ())
     prog ();
-
-	return c;
+    
+  return c;
 }
 
 
 
 void CharInput::unget ()
 {
+  QC_ASSERT (is);
 	QC_ASSERT (! ungot);
   QC_ASSERT (! eof);
 
-  ASSERT (is);
-  is->unget ();
+  is->unget ();    
   tp. dec ();
-
   ungot = true;
 }
 
@@ -2454,10 +2473,10 @@ void Token::readInput (CharInput &in,
 	ASSERT (empty ());
 
 
-  // Skip spaces
-	char c = '\0';
-	do { c = in. get (); }
-	  while (! in. eof && isSpace (c));
+  char c = '\0';
+	do 
+	  c = in. get (); 
+	while (! in. eof && isSpace (c));
 	if (in. eof)
 		return;
 
@@ -2501,7 +2520,9 @@ void Token::readInput (CharInput &in,
 			name += c;
 		}
 	}
-	else if (isDigit (c) || (negativeInteger && c == '-'))
+	else if (   isDigit (c) 
+	         || (negativeInteger && c == '-')
+	        )
 	{
 	  bool minusPossible = true;
 		while (   ! in. eof
@@ -2550,7 +2571,7 @@ void Token::readInput (CharInput &in,
 	}
 	else
 	  in. error ("Unknown token starting with ASCII " + to_string ((int) c), false);
-
+	  
 	ASSERT (! empty ());
   qc ();
 
@@ -3022,7 +3043,8 @@ void BraceInput::skipComment ()
 
 // IFStream
 
-IFStream::IFStream (const string &pathName)
+IFStream::IFStream (const string &pathName_arg)
+: pathName (pathName_arg)
 {
   switch (getFiletype (pathName, true))
   {
@@ -3471,38 +3493,18 @@ size_t Offset::size = 0;
 FileItemGenerator::FileItemGenerator (size_t progress_displayPeriod,
                                       const string& fName_arg,
                                       bool tsv_arg)
-: ItemGenerator (0, progress_displayPeriod)
-, fName (fName_arg)
+: ItemGenerator (0, 0)
+, f (fName_arg, (uint) progress_displayPeriod)
 , tsv (tsv_arg)
 {
-  f. open (fName);
-  QC_ASSERT (f. good ());
-
+  f. displayLines = true;
   if (tsv)
   {
     string item;
     next (item);
-    ASSERT (prog. n == 1);
-    prog. n = 0;
+    ASSERT (getProg (). n == 1);
+    var_cast (getProg ()). reset ();
   }
-}
-
-
-
-bool FileItemGenerator::next (string &item)
-{
-  if (f. eof ())
-    return false;
-
-	readLine (f, item);
-  if (! tsv)
-    trim (item);
-  if (item. empty () && f. eof ())
-    return false;
-
-  prog (item);
-
-	return true;
 }
 
 
@@ -3530,7 +3532,7 @@ struct RawDirItemGenerator::Imp
 
 
 
-RawDirItemGenerator::RawDirItemGenerator (size_t progress_displayPeriod,
+RawDirItemGenerator::RawDirItemGenerator (uint progress_displayPeriod,
                                           const string& dirName_arg,
                                           bool large_arg)
 : ItemGenerator (0, progress_displayPeriod)
@@ -3968,6 +3970,37 @@ string Application::getArg (const string &name) const
   if (contains (name2arg, name))
     return name2arg. at (name) -> value;
   throw logic_error ("Parameter " + strQuote (name) + " is not found");
+}
+
+
+
+streamsize Application::getMem (const string &name) const
+{
+  string s (getArg (name));
+  if (s. empty ())
+    throw runtime_error ("Empty memory size parameter " + strQuote (name));
+    
+  streamsize k = 1;
+  const char c = s [s. size () - 1];
+  if (! isDigit (c))
+  {
+    constexpr streamsize kilo = 1000;
+    switch (c)
+    {
+      case 'K': k = kilo; break;
+      case 'M': k = kilo * kilo; break;
+      case 'G': k = kilo * kilo * kilo; break;
+      default: throw runtime_error ("Unknown memory size " + strQuote (s));
+    }
+    s. erase (s. size () - 1);
+  }
+  ASSERT (k >= 1);
+  
+  streamsize n = 0;
+	if (! str2<streamsize> (s, n) || n <= 0)
+	  throw runtime_error ("Cannot convert " + strQuote (s) + " to positive number"); 
+	  
+	return n * k;
 }
 
 

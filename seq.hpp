@@ -340,10 +340,10 @@ struct Multifasta final : Root
 			qcNewSeq ();
 		}
 private:
-	void qcNewSeq () const;
+	void qcNewSeq ();
 public:
 	  
-	bool next () const
+	bool next () 
 		{ qcNewSeq ();
 			return ! in. eof;
 		}
@@ -1699,6 +1699,7 @@ public:
            bool bacteria,
            bool brokenGene);
       // Input: intronScore_arg >= 0
+      //        brokenGene: valid if bacteria
       // Time: n^2, where n = origHsps.size()
                             
     Hsp get (const Hsp* &origHsp,

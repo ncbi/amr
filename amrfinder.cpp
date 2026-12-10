@@ -33,6 +33,7 @@
 * Dependencies: NCBI BLAST, HMMer, libcurl, gunzip (optional)
 *
 * Release changes:
+*   4.2.20  12/10/2026 PD-5875  sequences duplicated in --nucleotide_output
 *   4.2.19  11/04/2026 PD-5839  protein insertion <= 50 bp for non-disruption gernes (was: 5000)
 *   4.2.18  10/29/2026 PD-5843  classes and subclasses incorrectly contain underscores instead of spaces in the reports for point mutations
 *   4.2.17  07/24/2026 PD-5745  deredundify --mutation_all output
@@ -1537,6 +1538,7 @@ struct ThisApplication final : ShellApplication
       postprocessOutput (db, dna, gff, dna_flat, gencode, qcS, amrTab);
       Cout out (output);
  		  amrTab. saveText (*out);
+ 		  amrTab. saveFile (tmp + "/amr");
     }
     if (! mutation_all. empty ())
     {

@@ -887,15 +887,15 @@ bool matches (const string &hay,
               const string &needle,
 				      StringMatch::Type type);
 
-void replace (string &s,
+bool replace (string &s,
               char from,
               char to);
   
-void replace (string &s,
+bool replace (string &s,
               const string &fromAnyChars,
               char to);
   
-void replaceStr (string &s,
+bool replaceStr (string &s,
                  const string &from,
                  const string &to);
   // Replaces <from> by <to> in s from left to right
@@ -1574,6 +1574,18 @@ template <typename T>
 
   
 
+inline bool int2char (int i,
+                      char &c)
+  { c = EOF;
+    if (i == EOF)
+      return false;
+    if (! (i >= 0 && i <= 255))
+      throw runtime_error ("Invalid character: " + to_string (i));
+    c = static_cast<char> (i);    
+    return true;
+  }
+
+
 // istream
 
 bool getChar (istream &is,
@@ -1582,9 +1594,11 @@ bool getChar (istream &is,
               
 void skipLine (istream &is);
 
+#if 0
 void readLine (istream &is,
                string &s);
   // Output: s
+#endif
 
 
 
@@ -1799,8 +1813,11 @@ template <typename T>
 struct IFStream : ifstream
 // Text file
 {
+  string pathName;
+  
+  
   IFStream () = default;
-	explicit IFStream (const string &pathName);
+	explicit IFStream (const string &pathName_arg);
 };
 
 
@@ -3401,6 +3418,37 @@ template <typename T, typename U /* : T */>
 
 
 
+template <typename T>
+  struct UnorderedSet : unordered_set<T>
+  {
+  private:
+    typedef unordered_set<T> P;
+  public:
+    
+    
+    UnorderedSet () = default;
+    explicit UnorderedSet (size_t size_init)
+      : unordered_set<T> (size_init)
+      {}
+    
+
+    bool insert (const T& t)
+      { check ();
+        return P::insert (t). second;
+      }        
+    bool insert (T&& t)
+      { check ();
+        return P::insert (std::move (t)). second;
+      }        
+  private:
+    void check ()
+      { if ((double) P::size () / (double) P::bucket_count () > 0.7)   // PAR
+          P::rehash (P::bucket_count () * 2);
+      }
+  };
+	
+	
+
 struct StringVector : Vector<string>
 {
 private:
@@ -3921,17 +3969,21 @@ private:
 	static size_t beingUsed;
 public:
 
-	const size_t n_max;
+	const uint n_max {0};
 	  // 0 <=> unknown
 	const bool active;
-	const size_t displayPeriod;
-	size_t n {0};
+	const uint displayPeriod {0};
+	uint n {0};
 	string step;
 	  // To report in case of throw
 	
 
-	explicit Progress (size_t n_max_arg = 0,
-	                   size_t displayPeriod_arg = 1);
+	explicit Progress (uint n_max_arg = 0,
+	                   uint displayPeriod_arg = 1);
+	explicit Progress (size_t n_max_arg,
+	                   size_t displayPeriod_arg = 1)
+	  : Progress ((uint) n_max_arg, (uint) displayPeriod_arg)
+	  {}
  ~Progress ();
     
 
@@ -3939,6 +3991,7 @@ public:
 private:
 	void report () const;
 	  // Output: cerr
+	  // Time: ~0.01 sec.
 public:
   void reset ()
     { n = 0; 
@@ -4066,7 +4119,9 @@ struct Input : Root, Nocopy
 protected:
   IFStream ifs;
   istream* is {nullptr};
+    // !nullptr
     // ifs.is_open() => is = &ifs
+  char* buffer {nullptr};
 public:
   bool eof {false};
     // End of file
@@ -4085,8 +4140,15 @@ protected:
   Input (istream &is_arg,
 	       uint displayPeriod);
 public:
+ ~Input ()
+    { delete [] buffer; }
 
 
+  const string& getPathName () const
+    { return ifs. pathName; }
+  const Progress& getProg () const
+    { return prog; }
+  void setBuffer (streamsize bufSize);
   void reset ();
 };
 	
@@ -4094,11 +4156,14 @@ public:
 
 struct LineInput : Input
 {
+  string commentStart;
+  // Output
   uint lineNum {0};
 	  // Number of lines read
 	string line;
 	  // Current line
-  string commentStart;
+  bool displayLines {false};
+    // In prog
 
 	
 	explicit LineInput (const string &fName,
@@ -4740,15 +4805,17 @@ template <typename T>
 
 ///////////////////////////////////////////////////////////////////////////
 
-struct ItemGenerator
+struct ItemGenerator 
 {
-  Progress prog;
-  
-  
 protected:
-  ItemGenerator (size_t progress_n_max,
-	               size_t progress_displayPeriod)
-	  : prog (progress_n_max, progress_displayPeriod)
+  Progress prog;
+public:
+
+
+protected:
+  ItemGenerator (uint display_max,
+	               uint displayPeriod)
+	  : prog (display_max, displayPeriod)
 	  {}
 public:
   virtual ~ItemGenerator ()
@@ -4758,7 +4825,9 @@ public:
   virtual bool next (string &item) = 0;
     // Return: false <=> end of items
     // Output: item; may be empty()
-    // Invokes: prog()
+    // Invokes: getProg()
+  virtual const Progress& getProg () const 
+    { return prog; }
 };
 
 
@@ -4766,8 +4835,7 @@ public:
 struct FileItemGenerator final : ItemGenerator, Nocopy
 {
 private:
-  string fName;
-  IFStream f;
+  LineInput f;
 public:
   const bool tsv;
   
@@ -4777,7 +4845,14 @@ public:
                      bool tsv_arg);
   
   
-  bool next (string &item) final;
+  bool next (string &item) final
+    { if (! f. nextLine ())
+        return false;
+      item = f. line;
+      return true;
+    }
+  const Progress& getProg () const final
+    { return f. getProg (); }
 };
 
   
@@ -4794,7 +4869,7 @@ public:
   const bool large;
   
   
-  RawDirItemGenerator (size_t progress_displayPeriod,
+  RawDirItemGenerator (uint progress_displayPeriod,
                        const string& dirName_arg,
                        bool large_arg);
  ~RawDirItemGenerator ();
@@ -4818,7 +4893,7 @@ private:
 public:
   
   
-  DirItemGenerator (size_t progress_displayPeriod,
+  DirItemGenerator (uint progress_displayPeriod,
                     const string& dirName,
                     bool large)
     : ItemGenerator (0, progress_displayPeriod)
@@ -4846,8 +4921,8 @@ private:
 public:
   
   
-  NumberItemGenerator (size_t progress_displayPeriod,
-                       size_t n)
+  NumberItemGenerator (uint progress_displayPeriod,
+                       uint n)
     : ItemGenerator (n, progress_displayPeriod)
     {}
   
@@ -5113,6 +5188,9 @@ protected:
     }
   bool getFlag (const string &name) const;
     // Input: keyArgs, where Key::flag = true
+  streamsize getMem (const string &name) const;
+    // Return: > 0
+    // Input: name: <natural>{K|M|G}
   string key2shortHelp (const string &name) const;
   string getProgramDirName () const
     { return getDirName (programArgs. front ()); }
