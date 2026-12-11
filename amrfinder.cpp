@@ -33,10 +33,30 @@
 * Dependencies: NCBI BLAST, HMMer, libcurl, gunzip (optional)
 *
 * Release changes:
+*   4.2.22  12/11/2026 PD-5882  coverage error for repeated domains
+*   4.2.21  12/10/2026 PD-5880  FRAMESHIFT is preferred over INTERNAL_STOP
+*                               BLASTX is replaced by TBLASTN
+*   4.2.20  12/10/2026 PD-5875  sequences duplicated in --nucleotide_output
+*   4.2.19  11/04/2026 PD-5839  protein insertion <= 50 bp for non-disruption gernes (was: 5000)
+*   4.2.18  10/29/2026 PD-5843  classes and subclasses incorrectly contain underscores instead of spaces in the reports for point mutations
+*   4.2.17  07/24/2026 PD-5745  deredundify --mutation_all output
+*   4.2.16  07/10/2026 PD-5393  subtype POINT overrides subtype POINT_DISRUPT (bug of combo case is fixed)
+*                      PD-3272  do not report point mutations that appear after a stop codon or a frame shift
+*   4.2.15  07/07/2026 PD-5721  hits with negative scores in hmmsearch are allowed 
+*   4.2.14  06/27/2026          more stringent QC of hmmsearch -domtblout output (https://github.com/ncbi/amr/issues/191)
+*   4.2.13  05/22/2026 PD-5697  bifunctional protein with an internal stop codon is overridden by the two separate protein matches
+*   4.2.12  05/08/2026 PD-5680  make "plus" alleles (blaADC-47) to be reported as "plus"
+*                      PD-5684  incorrect processing of declarative mutations in debug mode
+*                               simplification of replacing empty strings by "na" 
+*                               simplification of creation of the list of targets for -protein_output/-nucleotide_output
+*   4.2.11  03/04/2026 PD-5597  replace "DEL" by "del" in --mutation_all output for proteins
+*   4.2.10  02/27/2026 PD-3272  point mutations are ignored in protein hits with internal stop codons (except the stop codon point mutations)
+*   4.2.9   02/24/2026 PD-3547  method FRAMESHIFT
+*   4.2.8   01/28/2026          refactoring of AmrMutation::frameshift
 *   4.2.7   01/15/2026 PD-5549  bug when there is an HMM hit with no BLAST hit
 *   4.2.6   12/05/2025          to avoid code=18 error "transfer closed with NNN bytes remaining to read": curl_easy_setopt (eh, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_0) 
 *   4.2.5   12/05/2025 PD-5507  add AMRProt-susceptible.fa to amrfinder_update.cpp
-*   4.2.4   12/02/2025 PD-5495  If set use CURL_CA_BUNDLE environment variable for certificate authorities
+*   4.2.4   12/02/2025 PD-5495  if set use CURL_CA_BUNDLE environment variable for certificate authorities
 *   4.2.3   10/16/2025 PD-5469  QC_ASSERT error messages of amrfinder_update.cpp are made human readable
 *   4.2.2   09/25/2025 PD-5395  cirA_A169AERSPHNFPKATer becomes cirA_A169insTer10, ompK35_N...Y82del becomes ompK35_N82_Y310del
 *   4.2.1   09/24/2025 PD-5445  element symbols and element names are checked not to be "NA" in the report file
@@ -407,36 +427,11 @@ constexpr double partial_coverage_min_def = 0.5;
 const string ambigS ("20");  
 
 
-
 TextTable::ColNum subtype_col = no_index;
-TextTable::ColNum start_col = no_index;
-TextTable::ColNum stop_col = no_index;
-TextTable::ColNum strand_col = no_index;
-
-
-
-int amrTab_equivBetter (const void* rowBetter,
-                        const void* rowWorse) 
-{ 
-  ASSERT (subtype_col != no_index);
-  ASSERT (start_col   != no_index);
-  ASSERT (stop_col    != no_index);
-  ASSERT (strand_col  != no_index);
-  ASSERT (rowBetter);
-  ASSERT (rowWorse);
-  ASSERT (rowBetter != rowWorse);
-  const StringVector& rowBetter_ = * static_cast <const StringVector*> (rowBetter);
-  const StringVector& rowWorse_  = * static_cast <const StringVector*> (rowWorse);
-  ASSERT (rowBetter_ [strand_col] == rowWorse_ [strand_col]);
-  if (   rowBetter_ [subtype_col] == "POINT"
-      && rowWorse_  [subtype_col] == "POINT_DISRUPT"
-      && (   (rowBetter_ [strand_col] == "+" && rowBetter_ [start_col] == rowWorse_ [ start_col])
-          || (rowBetter_ [strand_col] == "-" && rowBetter_ [stop_col]  == rowWorse_ [ stop_col])
-         )
-     )
-    return 1;
-  return 0;
-}
+TextTable::ColNum start_col   = no_index;
+TextTable::ColNum stop_col    = no_index;
+TextTable::ColNum strand_col  = no_index;
+TextTable::ColNum method_col  = no_index;
 
 
 
@@ -652,6 +647,85 @@ struct ThisApplication final : ShellApplication
           }
         if (! found)
           throw runtime_error ("Disruption is not replaced by gene symbol:\n" + contig + " " + prot + " " + disrS);
+      }
+    }
+  }
+  
+  
+  
+  static int amrTab_equivBetter (const void* rowBetter,
+                                 const void* rowWorse) 
+  { 
+    ASSERT (subtype_col != no_index);
+    ASSERT (start_col   != no_index);
+    ASSERT (stop_col    != no_index);
+    ASSERT (strand_col  != no_index);
+    ASSERT (method_col  != no_index);
+    ASSERT (rowBetter);
+    ASSERT (rowWorse);
+    ASSERT (rowBetter != rowWorse);
+    const StringVector& rowBetter_ = * static_cast <const StringVector*> (rowBetter);
+    const StringVector& rowWorse_  = * static_cast <const StringVector*> (rowWorse);
+    ASSERT (rowBetter_ [strand_col] == rowWorse_ [strand_col]);
+    if (   (rowBetter_ [strand_col] == "+" && rowBetter_ [start_col] == rowWorse_ [start_col])
+        || (rowBetter_ [strand_col] == "-" && rowBetter_ [stop_col]  == rowWorse_ [stop_col])
+       )
+      if (   (   rowBetter_ [subtype_col] == "POINT"
+              && rowWorse_  [subtype_col] == "POINT_DISRUPT"
+             )
+          || (   rowBetter_ [method_col] == "POINTP"
+              && rowWorse_  [method_col] == "POINTX"
+             )
+         )
+      return 1;
+    return 0;
+  }
+  
+
+
+  void postprocessOutput (const string &db,
+                          const string &dna,
+                          const string &gff,
+                          const string &dna_flat,
+                          const uint gencode,
+                          const string &qcS,
+                          TextTable &tab) const
+  // Column names are from amr_report.cpp
+  // sort, uniq, disruption genesymbols
+  // PD-2244, PD-3230
+  {
+    tab. null2str (na);
+    if (! emptyArg (dna))
+    {
+	    amrTab_disruptions (tab, db, dna_flat, gencode, qcS);
+	    //
+      const StringVector amrSortColumns_main {{contig_colName, strand_colName, genesymbol_colName}};
+      // Global for amrTab_equivBetter()
+      subtype_col = tab. col2num (subtype_colName);  
+      start_col   = tab. col2num (start_colName);  
+      stop_col    = tab. col2num (stop_colName);  
+      strand_col  = tab. col2num (strand_colName);  
+      method_col  = tab. col2num (method_colName);  
+      //
+      tab. deredundify (amrSortColumns_main, amrTab_equivBetter);  
+    }
+    {
+      StringVector amrSortColumns;
+      if (! (emptyArg (dna) && emptyArg (gff)))
+        amrSortColumns << contig_colName << start_colName << stop_colName << strand_colName;    
+      amrSortColumns << prot_colName << genesymbol_colName;  
+      tab. sort (amrSortColumns);
+    }
+    tab. rows. uniq ();  // PD-4297    
+    tab. qc ();
+    if (qc_on)
+    {
+      const TextTable::ColNum genesymbolCol = tab. col2num (genesymbol_colName);
+      const TextTable::ColNum elemNameCol   = tab. col2num (elemName_colName);
+      for (const StringVector& row : tab. rows)
+      {
+        QC_ASSERT (row [genesymbolCol] != na);
+        QC_ASSERT (row [elemNameCol]   != na);
       }
     }
   }
@@ -1022,7 +1096,7 @@ struct ThisApplication final : ShellApplication
  	  }
 
 
-    const string qcS (qc_on ? " -qc" : "");
+    const string qcS (ifS (qc_on, " -qc"));
 		
 								  
     prog2dir ["fasta_check"]           = execDir;
@@ -1212,7 +1286,7 @@ struct ThisApplication final : ShellApplication
     			    			
     			stderr. section ("Running blastp");
     			{
-      			const Chronometer_OnePass_cerr cop ("blastp");
+      			const Chronometer_Wallclock_OnePass_cerr cop ("blastp");
       			// " -task blastp-fast -word_size 6  -threshold 21 "  // PD-2303
       			exec (fullProg ("blastp") + " -query " + prot1 + " -db " + tmp + "/db/AMRProt.fa" 
       			      + Seq_sp::Hsp::blastp_fast + " -task blastp-fast"  
@@ -1221,7 +1295,7 @@ struct ThisApplication final : ShellApplication
     			  
     			stderr. section ("Running hmmsearch");
     			{
-       			const Chronometer_OnePass_cerr cop ("hmmsearch");
+       			const Chronometer_Wallclock_OnePass_cerr cop ("hmmsearch");
       			ASSERT (threads_max >= 1);
       			if (threads_max > 1 && nProt > threads_max / 2)  // PAR
       			{
@@ -1264,12 +1338,12 @@ struct ThisApplication final : ShellApplication
           size_t dnaLen_max = 0;
           size_t dnaLen_total = 0;
           fastaCheck (dna_flat, false, qcS, logFName, nDna, dnaLen_max, dnaLen_total, noString); 
-          const string blastx (dnaLen_max > 100000 ? "tblastn" : "blastx");  // PAR  // SB-3643
+          const string blastx ("tblastn" /*dnaLen_max > 100000 ? "tblastn" : "blastx"*/);  // PAR  // SB-3643, PD-5880
 
     			stderr. section ("Running " + blastx);
     			findProg (blastx);
           {
-       			const Chronometer_OnePass_cerr cop (blastx);
+       			const Chronometer_Wallclock_OnePass_cerr cop (blastx);
             const string tblastn_par (string (Seq_sp::Hsp::blastp_fast) + "  -task tblastn-fast  -window_size 15  -threshold 100  -db_gencode " + to_string (gencode));  // SB-3643, PD-4522
         		const string blastx_par  (string (Seq_sp::Hsp::blastp_fast) + "  -query_gencode " + to_string (gencode));
         		  // Was: -word_size 3
@@ -1319,7 +1393,7 @@ struct ThisApplication final : ShellApplication
             }
             if (found)
             {
-         			const Chronometer_OnePass_cerr cop (blastx + " (for susceptible)");
+         			const Chronometer_Wallclock_OnePass_cerr cop (blastx + " (for susceptible)");
               const string tblastn_par (string (Seq_sp::Hsp::blastp_slow) + "  -window_size 15  -threshold 100  -db_gencode " + to_string (gencode));  // SB-3643, PD-4522
         			findProg ("tblastn");
         			exec (fullProg ("tblastn") + "  -subject " + dna_flat + "  -query " + tmp + "/db/AMRProt-susceptible.fa"
@@ -1332,7 +1406,7 @@ struct ThisApplication final : ShellApplication
       		{
       			findProg ("blastn");
       			stderr. section ("Running blastn");
-       			const Chronometer_OnePass_cerr cop ("blastn");
+       			const Chronometer_Wallclock_OnePass_cerr cop ("blastn");
        	  #if 1
       			exec (fullProg ("blastn") + " -query " + dna_flat + " -db " + tmp + "/db/AMR_DNA-" + organism1 + ".fa  -evalue 1e-20  -dust no  -max_target_seqs 10000  " 
       			      + /*getBlastThreadsParam ("blastn", min (nDna, dnaLen_total / 2500000)) +*/ Seq_sp::Hsp::format_par (false) + " -out " + tmp + "/blastn > " + logFName + " 2> " + tmp + "/blastn-err", tmp + "/blastn-log");
@@ -1399,7 +1473,7 @@ struct ThisApplication final : ShellApplication
 	  if (stxTyper)
 	  {
   		stderr. section ("Running stxtyper");
- 			const Chronometer_OnePass_cerr cop ("stxtyper");
+ 			const Chronometer_Wallclock_OnePass_cerr cop ("stxtyper");
  			ASSERT (threads_max >= 1);
 			exec (  fullProg ("stxtyper") 
 			      + "  -n " + dna_flat 
@@ -1419,29 +1493,29 @@ struct ThisApplication final : ShellApplication
 
     // tmp + "/amr", tmp + "/mutation_all"
 		stderr. section ("Making report");
-    const string printNode (print_node ? " -print_node" : "");
+    const string printNode (ifS (print_node, " -print_node"));
     const string nameS (" -name " + input_name);
     {
- 			const Chronometer_OnePass_cerr cop ("amr_report");
-      const string mutation_allS (mutation_all. empty () ? "" : ("-mutation_all " + tmp + "/mutation_all"));      
-      const string coreS (add_plus ? "" : " -core");
-  		const string force_cds_report (! emptyArg (dna) && ! organism1. empty () ? "-force_cds_report" : "");  // Needed for dna_mutation
-      const string equidistantS (equidistant ? " -report_equidistant" : "");
+ 			const Chronometer_Wallclock_OnePass_cerr cop ("amr_report");
+      const string mutation_allS (ifS (! mutation_all. empty (), "-mutation_all " + tmp + "/mutation_all"));
+      const string coreS (ifS (! add_plus, " -core"));
+  		const string force_cds_report (ifS (! emptyArg (dna) && ! organism1. empty (), "-force_cds_report"));  // Needed for dna_mutation
+      const string equidistantS (ifS (equidistant, " -report_equidistant"));
   		exec (fullProg ("amr_report") + " -fam " + shellQuote (db + "/fam.tsv") + "  " + amr_report_blastp + "  " + amr_report_blastx
       		  + "  -organism " + strQuote (organism1) 
       		  + "  -mutation "    + shellQuote (db + "/AMRProt-mutation.tsv") 
       		  + "  -susceptible " + shellQuote (db + "/AMRProt-susceptible.tsv") 
       		  + " " + mutation_allS + " "
-      		  + force_cds_report + coreS + equidistantS + printNode  // + " -pseudo"
-      		  + (ident == -1 ? noString : "  -ident_min "    + toString (ident)) 
+      		  + force_cds_report + coreS + equidistantS + printNode  
+      		  + ifS (ident != -1, "  -ident_min " + toString (ident)) 
       		  + "  -coverage_min " + toString (cov)
       		  + ifS (suppress_common, " -suppress_prot " + tmp + "/suppress_prot")  
       		  + nameS + qcS + " " + parm + " -log " + logFName + " > " + tmp + "/amr", logFName);
   	}
 		if (blastn)
 		{
- 			const Chronometer_OnePass_cerr cop ("dna_mutation");
-      const string mutation_allS (mutation_all. empty () ? "" : ("-mutation_all " + tmp + "/mutation_all.dna")); 
+ 			const Chronometer_Wallclock_OnePass_cerr cop ("dna_mutation");
+      const string mutation_allS (ifS (! mutation_all. empty (), "-mutation_all " + tmp + "/mutation_all.dna")); 
 			exec (fullProg ("dna_mutation") + tmp + "/blastn " + shellQuote (db + "/AMR_DNA-" + organism1 + ".tsv") + " " + strQuote (organism1) + " " + mutation_allS 
 			      + nameS + printNode + qcS + " -log " + logFName + " > " + tmp + "/amr-snp", logFName);
 	    {
@@ -1461,63 +1535,24 @@ struct ThisApplication final : ShellApplication
 	  }
 
 
-    // Column names are from amr_report.cpp
-
-    // AMR report: sort, uniq, disruption genesymbols
-    // PD-2244, PD-3230
+    // postprocessOutput()
     {
-      StringVector amrSortColumns;
-      if (! (emptyArg (dna) && emptyArg (gff)))
-        amrSortColumns << contig_colName << start_colName << stop_colName << strand_colName;    
-      amrSortColumns << prot_colName << genesymbol_colName;  
-      
+      TextTable amrTab (tmp + "/amr");
+      postprocessOutput (db, dna, gff, dna_flat, gencode, qcS, amrTab);
+      Cout out (output);
+ 		  amrTab. saveText (*out);
+ 		  amrTab. saveFile (tmp + "/amr");
+    }
+    if (! mutation_all. empty ())
+    {
+      TextTable mutation_allTab (tmp + "/mutation_all");
+      postprocessOutput (db, dna, gff, dna_flat, gencode, qcS, mutation_allTab);
+      mutation_allTab. saveFile (mutation_all);
+      if (qc_on)
       {
-        TextTable amrTab (tmp + "/amr");
-        if (! emptyArg (dna))
-        {
-   		    amrTab_disruptions (amrTab, db, dna_flat, gencode, qcS);
-          const StringVector amrSortColumns_main {{contig_colName, strand_colName, genesymbol_colName}};
-          // Global for amrTab_equivBetter()
-          subtype_col = amrTab. col2num (subtype_colName);  
-          start_col   = amrTab. col2num (start_colName);  
-          stop_col    = amrTab. col2num (stop_colName);  
-          strand_col  = amrTab. col2num (strand_colName);  
-          //
-          amrTab. deredundify (amrSortColumns_main, amrTab_equivBetter);         
-        }
-        amrTab. sort (amrSortColumns);
-        amrTab. rows. uniq ();  // PD-4297    
-        amrTab. qc ();
-        if (qc_on)
-        {
-          const TextTable::ColNum genesymbolCol = amrTab. col2num (genesymbol_colName);
-          const TextTable::ColNum elemNameCol   = amrTab. col2num (elemName_colName);
-          for (const StringVector& row : amrTab. rows)
-          {
-            QC_ASSERT (row [genesymbolCol] != na);
-            QC_ASSERT (row [elemNameCol]   != na);
-          }
-        }
-        Cout out (output);
-   		  amrTab. saveText (*out);
-      }
-
-      // Sorting mutation_all
-      if (! mutation_all. empty ())
-      {
-        TextTable mutation_allTab (tmp + "/mutation_all");
-        if (! emptyArg (dna))
-     		  amrTab_disruptions (mutation_allTab, db, dna_flat, gencode, qcS);
-        mutation_allTab. sort (amrSortColumns);
-        mutation_allTab. rows. uniq ();
-        mutation_allTab. qc ();
-        mutation_allTab. saveFile (mutation_all);
-        if (qc_on)
-        {
-          const TextTable::ColNum i = mutation_allTab. col2num (subtype_colName);
-          for (const StringVector& row : mutation_allTab. rows)
-            QC_ASSERT (row [i] == "POINT");
-        }
+        const TextTable::ColNum i = mutation_allTab. col2num (subtype_colName);
+        for (const StringVector& row : mutation_allTab. rows)
+          QC_ASSERT (row [i] == "POINT");
       }
     }
 
