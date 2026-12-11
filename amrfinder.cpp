@@ -33,7 +33,9 @@
 * Dependencies: NCBI BLAST, HMMer, libcurl, gunzip (optional)
 *
 * Release changes:
-*   4.2.21  12/10/2026 PD-5880  FRAMESHIFT is preferred over INTERNAL_STOP; BLASTX is not used
+*   4.2.22  12/11/2026 PD-5882  coverage error for repeated domains
+*   4.2.21  12/10/2026 PD-5880  FRAMESHIFT is preferred over INTERNAL_STOP
+*                               BLASTX is replaced by TBLASTN
 *   4.2.20  12/10/2026 PD-5875  sequences duplicated in --nucleotide_output
 *   4.2.19  11/04/2026 PD-5839  protein insertion <= 50 bp for non-disruption gernes (was: 5000)
 *   4.2.18  10/29/2026 PD-5843  classes and subclasses incorrectly contain underscores instead of spaces in the reports for point mutations

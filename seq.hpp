@@ -1300,10 +1300,11 @@ struct Interval : Root
     }
   bool contains (const Interval& other) const
     { return other. insideEq (*this, 0); }
-  bool overlaps (const Interval& other) const
+  bool overlaps (const Interval& other,
+                 size_t overlap_min = 0) const
     { return    strand == other. strand
-             && stop   >  other. start
-             && start  <  other. stop;
+             && stop                > other. start + overlap_min
+             && start + overlap_min < other. stop;
     }
     // Symmetric
     // len() => reflexive

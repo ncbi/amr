@@ -5285,6 +5285,9 @@ bool Exon::arcable (const Exon &next,
      )
     return false;
      
+  if (sInt (). overlaps (next. sInt (), Cds::peptideSize_min))  // PAR
+    return false;  // Repeated domain
+     
   return true;
 }
 
