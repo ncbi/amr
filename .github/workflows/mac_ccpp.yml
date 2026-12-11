@@ -51,6 +51,9 @@ jobs:
   macos_x86_64:
     runs-on: macos-15-intel
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash -el {0}
     steps:
     - uses: actions/checkout@v4
     - name: Setup tmate session
@@ -61,7 +64,22 @@ jobs:
     - name: submodule checkout
       run: git submodule update --init --recursive
     - name: Setup dependencies
-      uses: ./.github/actions/setup-cpp
+      uses: mamba-org/setup-micromamba@v1
+      with:
+        environment-name: amrfinder-build
+        create-args: >-
+          blast
+          hmmer
+        condarc: |
+          channels:
+            - conda-forge
+            - bioconda
+            - defaults
+        init-shell: bash
+    - name: Check dependencies
+      run: |
+          blastn -version
+          hmmsearch -h
     - name: make
       run: make -j
     - name: download db
