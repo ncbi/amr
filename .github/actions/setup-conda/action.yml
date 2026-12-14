@@ -3,11 +3,7 @@ description: 'Sets up Micromamba env and installs ncbi-amrfinderplus'
 runs:
   using: "composite"
   steps:
-<<<<<<< HEAD
-    - uses: mamba-org/setup-micromamba@v1
-=======
     - uses: mamba-org/setup-micromamba@v2
->>>>>>> dev
       with:
         environment-name: amrfinder
         create-args: >-

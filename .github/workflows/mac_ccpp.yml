@@ -57,11 +57,7 @@ jobs:
       run:
         shell: bash -el {0}
     steps:
-<<<<<<< HEAD
-    - uses: actions/checkout@v4
-=======
     - uses: actions/checkout@v6
->>>>>>> dev
     - name: Setup tmate session
       uses: mxschmitt/action-tmate@v3
       if: ${{ github.event_name == 'workflow_dispatch' && inputs.debug_enabled }}
@@ -70,9 +66,6 @@ jobs:
     - name: submodule checkout
       run: git submodule update --init --recursive
     - name: Setup dependencies
-<<<<<<< HEAD
-      uses: ./.github/actions/setup-cpp
-=======
       uses: mamba-org/setup-micromamba@v1
       with:
         environment-name: amrfinder-build
@@ -89,7 +82,6 @@ jobs:
       run: |
           blastn -version
           hmmsearch -h
->>>>>>> dev
     - name: make
       run: make -j
     - name: download db

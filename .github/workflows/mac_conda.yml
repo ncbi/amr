@@ -50,11 +50,7 @@ jobs:
       if: ${{ github.event_name == 'workflow_dispatch' && inputs.debug_enabled }}
       with:
         detached: true
-<<<<<<< HEAD
-    - uses: actions/checkout@v4
-=======
     - uses: actions/checkout@v6
->>>>>>> dev
     - name: Setup Conda and AMRFinderPlus
       uses: ./.github/actions/setup-conda
     - name: Download AMRFinderPlus database
