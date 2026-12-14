@@ -46,6 +46,17 @@ namespace Common_sp
 
 
 
+inline string str2field (const string &s)
+  { string s1 (s);
+    replace (s1, '\t', ' ');
+    replace (s1, '\n', ' ');
+    replace (s1, '\r', ' ');
+    trim (s1);
+    return s1;
+  }
+
+
+
 struct Date : Root
 {
   enum Format {fmt_Year, fmt_YMD, fmt_None};  // not complete list ??
@@ -231,6 +242,13 @@ public:
                         const string &columnName_to)
     { duplicateColumn (columnName_from, columnName_to);
       columnName_from = columnName_to;
+    }
+  void null2str (const string &str)
+    { if (! str. empty ())
+        for (StringVector& row : rows)
+          for (string &s : row)
+            if (s. empty ())
+              s = str;
     }
   ColNum findDate (Date::Format &fmt) const;
     // Date column is not empty and has the same format fmt in all rows

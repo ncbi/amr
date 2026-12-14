@@ -156,8 +156,6 @@ extern const char* extTermPeptideAlphabet;
 extern const char* extSparseTermPeptideAlphabet;
   // = extPeptideAlphabet + gap
 
-constexpr const char* terminatorWord {"Ter" /*"STOP"*/};  // PD-5423
-
 
 size_t alphabet2Pos (const char* alphabet,
                      char        c);
@@ -271,6 +269,7 @@ public:
            	      bool makeUpper) const;    
     // FASTA format
     // Length of lines = fastaLineLen
+  bool operator< (const Seq &other) const;
 
   size_t getIdSize () const
     { const size_t idSize = name. find (' ');
@@ -292,6 +291,17 @@ public:
     // Invokes: isAmbiguous()
   size_t getContiguousXs () const;
     // Return: max. length of contiguous ambiguous characters
+  size_t getAmbiguousPrefixEnd () const;
+    // Return: position after the ambuguous character
+  size_t getAmbiguousSuffixStart () const;
+  void trimAmbiguousPrefix ()
+    { seq. erase (0, getAmbiguousPrefixEnd ()); }
+  void trimAmbiguousSuffix ()
+    { seq. erase (getAmbiguousSuffixStart ()); }
+  void trimAmbiguous ()
+    { trimAmbiguousPrefix ();
+      trimAmbiguousSuffix ();
+    }
   virtual double getComplexityInt (size_t start,
                                    size_t end) const = 0;
     // Input: Subsequence form start to end
@@ -330,10 +340,10 @@ struct Multifasta final : Root
 			qcNewSeq ();
 		}
 private:
-	void qcNewSeq () const;
+	void qcNewSeq ();
 public:
 	  
-	bool next () const
+	bool next () 
 		{ qcNewSeq ();
 			return ! in. eof;
 		}
@@ -481,13 +491,6 @@ struct Dna : Seq
     //         Qual []; if Target [i] = '-' then TargetQual [i] = 0
 
   bool ContainsAmbiguity () const;
-  size_t GetAmbiguousPrefixEnd () const;
-    // = length of ambiguous nt prefix
-  size_t GetAmbiguousSuffixStart () const;
-  bool DeleteAmbiguousPrefix ();
-    // Return: True if non-empty prefix is deleted
-  bool DeleteAmbiguousSuffix ();
-    // Return: True if non-empty suffix is trimmed
 
   void TrimN (bool GapCoded);  
   size_t TrimBadStart (size_t        WindowLen,
@@ -640,28 +643,6 @@ struct FastaDna final : Dna
     : Dna (* unique_ptr<LineInput> (getLineInput (fName)), reserveLen, sparse_arg)
     {}
 };
-
-
-
-#if 0
-class DNA_COLLECTION: public _SEQ_COLLECTION
-// of Dna*
-{
-typedef _SEQ_COLLECTION inherited;
-
-public:
-  DNA_COLLECTION (): inherited () {}
-  DNA_COLLECTION (const char* FName,
-                  bool        GapCoded);
-
-
-  Dna* GetDna (size_t i) const
-    { return (Dna*) GetSeq (i); }
-
-  void SaveQual (const char* FName,
-                 uint        DefaultQualScore) const;
-};
-#endif
 
 
 
@@ -1044,6 +1025,7 @@ struct DnaAnnot final : Root
 
 
 
+#if 0
 struct Mutation final : Root
 {
   bool prot {false};
@@ -1125,79 +1107,134 @@ public:
   void replace (Dna &refDna) const;
     // Update: refDna
 };
+#endif
 
     
 
-#if 0
-struct Align final : Root
-// Needleman-Wunsch algorithm 
+struct Mutation : Root
 {
-	// Output:
-	AlignScore score {0.0};
-	  // To be maximized
-	string transformations;
-	  // Of sequence 1
-	  // '-': insertion
-	  // '_': deletion
-	  // '|': match
-	  // ' ': substitution
-	size_t matches {0};
-	  // = identities
-	  // Not ambiguities
-	size_t substitutions {0};
-	size_t insertions {0};
-		// In seq1
-	size_t deletions {0};
-		// = insertions in seq2
+  static constexpr char delimiter {'_'};
+  static constexpr const char* terminatorWord {"Ter" /*"STOP"*/};  // PD-5423
+  
+  bool prot {false};
+	size_t pos_real {0};  
+	  // In whole reference sequence
+	  // = start of reference
+	bool insertionHasRef {true};
 	
-	size_t start1 {0};
-	size_t start2 {0};
-  size_t stop1 {0};
-	size_t stop2 {0};
+	string geneMutation_std;
+  // Function of geneMutation_std
+  // Upper-case
+  string reference;
+	string allele;
+  bool ambig {false};
+    // Function of allele
+	string gene;
+	int pos_std {0};  
+	size_t frameshift {no_index};
+	  // = position of '*' - pos_real
+	int frameshift_insertion {0};  // redundant ??
+
+	string geneMutation;
+  	// To be reported
+  	// !empty()
 	
-	AlignScore self_score1 {0.0};
-	AlignScore self_score2 {0.0};
 	
-	
-  // Default NCBI alignment parameters
-  // Input: match_len_min: valid if semiglobal, otherwise 0
-  // !semiglobal = global
-	Align (const Peptide &pep1,
-         const Peptide &pep2,
-         const SubstMat &substMat,
-         AlignScore gapOpenCost,
-         AlignScore gapCost,
-         size_t semiglobalMatchLen_min);
-    // Global alignment <=> !semiglobalMatchLen_min
-#if 0
-  ??
-	Align (const Dna &dna1,
-	       const Dna &dna2,
-	       bool semiglobal,
-	       size_t match_len_min);
+  Mutation (bool prot_arg,
+            string gene_arg,
+            size_t pos,
+            string reference_arg,
+            string allele_arg)
+    : prot (prot_arg)
+    , pos_real (pos)
+    , insertionHasRef (false)
+    , geneMutation_std (  gene_arg 
+                        + delimiter 
+                        + nvl (reference_arg, "ins") 
+                        + to_string (pos) 
+                        + (allele_arg == "*" ? terminatorWord : nvl (allele_arg, "del"))
+                       )
+    , reference (reference_arg)
+    , allele (allele_arg)    
+    , gene (gene_arg)
+    , pos_std ((int) pos)
+    , geneMutation (geneMutation_std)
+    { setAmbig (); }
+	Mutation (bool prot_arg,
+	 				  const string &geneMutation_std_arg,  
+	 				  const string &geneMutation_arg);    
+	  // Requires: pos_std >= 0
+	Mutation (bool prot_arg,
+	          size_t pos_real_arg,
+   				  const string &geneMutation_std_arg,
+   				  const string &geneMutation_arg);
+    // Input: pos_real_arg: 1-based
+	Mutation () = default;
 private:
-	void finish (const Seq &seq1,
-	             const Seq &seq2,
-	             bool semiglobal,
-	             size_t match_len_min);
+	static void parse (const string &geneMutation_std,
+	                   string &reference,
+	                   string &allele,
+                     string &gene,
+                     int &pos_std,
+                     size_t &frameshift,
+                     int &frameshift_insertion);
+  void setAmbig ();
 public:
-#endif
   void qc () const override;
-	
-	
-	// Sizes of the input sequences
-  size_t size1 () const
-    { return transformations. size () - insertions; }
-  size_t size2 () const
-    { return transformations. size () - deletions; }
-  //
-	AlignScore getMinEditDistance () const;
-    // Return: >= 0
-  void printAlignment (const string &seq1,
-	                     const string &seq2,
-	                     size_t line_len) const;
+  void saveText (ostream &os) const override
+    { if (empty ())
+        os << "empty";
+      else
+        os        << pos_real + 1 
+           << ' ' << geneMutation 
+           << ' ' << frameshift_insertion; 
+    }
+  bool empty () const override
+    { return geneMutation_std. empty (); }
+  bool operator< (const Mutation &other) const;
+  bool operator== (const Mutation &other) const
+    { return    prot             == other. prot
+             && geneMutation_std == other. geneMutation_std; 
+    }
+
+
+  size_t getStop () const
+    { return pos_real + reference. size (); }
+  bool isTerm () const
+    { return allele == "*"; }
+    // Requires: prot
+  string wildtype () const
+    { return gene + delimiter + nvl (reference, "ins") + to_string (pos_std + 1) + reference; }
+  bool isDeletion () const
+    { return allele. empty (); }
+  bool isInsertion () const
+    { if (insertionHasRef)
+        return    reference. size () == 1
+               && isLeft (allele, reference);
+      return reference. empty ();
+    }
+  bool isFrameshift () const
+    { return difference (reference. size (), allele. size ()) % 3; }
+    // Requires: prot
+  void apply (string &seq) const;
+    // Update: seq
+  int getOffset () const
+    { return pos_std - (int) pos_real; }
+  int getInsertionSize ( ) const
+    { return (int) allele. size () - (int) reference. size (); }
+
+  struct Hash
+  { size_t operator() (const Mutation &mut) const
+      { static hash<string> strHash;
+        return   (size_t) mut. prot
+               ^ strHash (mut. gene) 
+               ^          mut. pos_real
+               ^ strHash (mut. reference) 
+               ^ strHash (mut. allele)
+               ^          mut. frameshift;
+      }
+  };  
 };
-#endif
 
 
 
@@ -1263,10 +1300,11 @@ struct Interval : Root
     }
   bool contains (const Interval& other) const
     { return other. insideEq (*this, 0); }
-  bool overlaps (const Interval& other) const
+  bool overlaps (const Interval& other,
+                 size_t overlap_min = 0) const
     { return    strand == other. strand
-             && stop   >  other. start
-             && start  <  other. stop;
+             && stop                > other. start + overlap_min
+             && start + overlap_min < other. stop;
     }
     // Symmetric
     // len() => reflexive
@@ -1301,7 +1339,7 @@ struct Hsp;
 
 
 
-struct Disruption : Root
+struct Disruption final : Root
 // For Hsp::blastx()
 {
   const Hsp* prev {nullptr};
@@ -1378,6 +1416,7 @@ struct Hsp : Root
 // End of a segment = position after the segment
 {
   bool merged {false};
+    // => blastx()
   
   // --> array<Data:Interval,2/*qs bool*/> data; ??
   bool qProt {false};  // query
@@ -1403,7 +1442,7 @@ struct Hsp : Root
 	string sseq;  
 	  // Uppercase
 	  // Same size()
-	  // disrs.empty() => match the sequence between qInt.start(sInt.start) and qInt.stop(sInt.stop)  
+	  // !merged => match the sequence between qInt.start(sInt.start) and qInt.stop(sInt.stop)  
 	
 	// Result of finishHsp()
   // Alignment units
@@ -1411,14 +1450,16 @@ struct Hsp : Root
     // = qseq.size() = sseq.size()
   size_t nident {no_index};
     // Matching ambiguities are counted
-  size_t qgap {no_index}, sgap {no_index};
-  size_t qx {no_index}, sx {no_index};  
+  size_t qgap {no_index};
+  size_t sgap {no_index};
+  size_t qx {no_index};
+  size_t sx {no_index};  
     // 
 private:
   // size() = length + 1
   // [0] = start, [length] = end
   // strand = 1 <=> [i] <= [i+1]
-  // Require: disrs.empty()
+  // Require: !merged
   Vector<size_t> pos2q_;
   Vector<size_t> pos2s_;
 public:
@@ -1432,7 +1473,7 @@ public:
   bool sInternalStop {false};
   	
   Vector<Disruption> disrs;
-    // !empty() <=> *this is in merge()
+    // !empty() => blastx()
     // type() != eNone,eSmooth
     // Ordered by qInt().start
 
@@ -1523,7 +1564,7 @@ public:
     { return sInt. len (); }
 
   // Return: alignment units
-  // Requires: disrs.empty()
+  // Requires: !merged
   size_t qLen () const;
   size_t sLen () const;
     
@@ -1538,7 +1579,7 @@ public:
   size_t pos2real_s (size_t pos,
                      bool forward) const;
                      
-  // Requires: disrs.empty()
+  // Requires: !merged
   // Input: pos: position in alignment
   // sInt.strand = -1 => s-position is the end of alignment segment 
   size_t pos2q (size_t pos,
@@ -1588,9 +1629,7 @@ public:
     { return sInt. rest (slen, upstream); }
   bool perfect () const
     { return    qComplete ()
-             && disrs. empty ()
-           //&& ! sInternalStop
-             ;
+             && disrs. empty ();
     }
   bool sInsideEq (const Hsp &other,
                  size_t slack) const
@@ -1623,6 +1662,20 @@ public:
           return & disr;
       return nullptr;
     }
+  const Disruption* findStopDisruption () const
+    { for (const Disruption& disr : disrs)
+        if (disr. sStopCodon ())
+          return & disr;
+      return nullptr;
+    }
+  const Disruption* findStopFrameshiftDisruption () const
+    { for (const Disruption& disr : disrs)
+        if (   disr. sStopCodon ()
+            || disr. type () == Disruption::eFrameshift
+           )
+          return & disr;
+      return nullptr;
+    }
   bool hasLongDisruption (size_t len_min) const
     { for (const Disruption& disr : disrs)
         if (disr. getLen () >= len_min)
@@ -1631,7 +1684,7 @@ public:
     }    
 
     
-  struct Merge : Root
+  struct Merge final : Root
   // Usage: Merge m; for(;;) { Hsp hsp (m.get()); if (hsp.empty()) break; ... }
   {
     const VectorPtr<Hsp>& origHsps;
@@ -1644,8 +1697,10 @@ public:
     Merge (const VectorPtr<Hsp> &origHsps_arg,
            const SubstMat* sm,
            AlignScore intronScore_arg,
-           bool bacteria);
+           bool bacteria,
+           bool brokenGene);
       // Input: intronScore_arg >= 0
+      //        brokenGene: valid if bacteria
       // Time: n^2, where n = origHsps.size()
                             
     Hsp get (const Hsp* &origHsp,

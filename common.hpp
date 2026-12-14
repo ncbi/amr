@@ -164,7 +164,18 @@ inline void reportException (const string &msg,
       cerr << s << endl;
     else
       throw runtime_error (s);
-  }    	    	
+  }
+  
+template <typename T>
+  void assignPtr (const T* &a,
+                  const T* b)
+    { if (a)
+      { if (a != b)
+          throwf ("a != b");
+      }
+      else
+        a = b;
+    }
 
 
 void sleepNano (long nanoSec);
@@ -213,7 +224,10 @@ template <typename T /*:number*/>
 template <typename T>
   inline bool lessPtr (const T* x,
                        const T* y)
-    { return *x < *y; }
+    { if (x && y)      
+        return *x < *y; 
+      return false;
+    }
 
 
 
@@ -477,24 +491,6 @@ template <typename T /*container*/>
 
 
 
-// KeyValue
-
-typedef  map<string/*key*/,string/*value*/>  KeyValue;
-
-inline string find (const KeyValue& kv,
-                    const string& key,
-                    bool force)
-  { const auto& it = kv. find (key);
-    if (it == kv. end ())
-    { if (force)
-        return key;
-      throw runtime_error ("Key \"" + key + "\" is not found");
-    }
-    return it->second;
-  }
-
-
-
 // hash
 
 extern hash<string> str_hash;
@@ -570,6 +566,23 @@ inline string ebool2txt (ebool choice,
 
 
 
+// GameColor
+
+typedef  bool  GameColor;
+inline string gameColor2name (GameColor color)
+  { return color ? "Black" : "White"; }
+inline char gameColor2char (GameColor color)
+  { return color ? '+' : '-'; }
+inline GameColor char2gameColor (char c)
+  { switch (c)
+    { case '-': return false;
+      case '+': return true;
+    }
+    throw runtime_error ("Unknown color character: " + string (1, c));
+  }
+
+
+
 // char
 
 inline bool isChar (long long n)
@@ -618,8 +631,9 @@ inline bool isSpace (char c)
 
 // char*
 
+constexpr const char* nvl_null = "-";
 inline const char* nvl (const char* s,
-                        const char* nullS = "-")
+                        const char* nullS = nvl_null)
   { return s ? s : nullS; }
   	
   	  	
@@ -641,7 +655,7 @@ inline string ifS (bool cond,
   { return cond ? s : noString; }
 
 inline string nvl (const string& s,
-                   const string& nullS = "-")
+                   const string& nullS = nvl_null)
   { return s. empty () ? nullS : s; }
   	
 inline string appendS (const string &s,
@@ -673,6 +687,7 @@ inline string unQuote (const string &s)
 bool strBlank (const string &s);
 
 bool getScientific (string numberS,
+                    bool &numberP,
                     bool &hasPoint,
                     streamsize &decimals);
 
@@ -738,6 +753,24 @@ bool isNatural (const string& name,
 void strUpper (string &s);
 
 void strLower (string &s);
+
+inline string str2upper (const string& s,
+                         bool upper)
+  { if (! upper)
+      return s;
+    string s1 (s);
+    strUpper (s1);
+    return s1;
+  }
+
+inline string str2lower (const string& s,
+                         bool lower)
+  { if (! lower)
+      return s;
+    string s1 (s);
+    strLower (s1);
+    return s1;
+  }
 
 bool isUpper (const string &s);
 
@@ -829,7 +862,8 @@ inline bool strNull (const string &s)
     strUpper (s1);
     return    s1 == "NULL"
            || s1 == "NA"
-           || s1 == "N/A";
+           || s1 == "N/A"
+           || s1 == "MISSING";
   }
 
 inline bool contains (const string &hay,
@@ -853,15 +887,15 @@ bool matches (const string &hay,
               const string &needle,
 				      StringMatch::Type type);
 
-void replace (string &s,
+bool replace (string &s,
               char from,
               char to);
   
-void replace (string &s,
+bool replace (string &s,
               const string &fromAnyChars,
               char to);
   
-void replaceStr (string &s,
+bool replaceStr (string &s,
                  const string &from,
                  const string &to);
   // Replaces <from> by <to> in s from left to right
@@ -900,6 +934,23 @@ void reverse (string &s);
 size_t strMonth2num (const string& month);
   // Input: month: "Jan", "Feb", ... (3 characters)
 
+
+
+// KeyValue
+
+typedef  map<string/*key*/,string/*value*/>  KeyValue;
+
+inline string key2value (const KeyValue& kv,
+                         const string& key,
+                         bool force)
+  { const auto& it = kv. find (key);
+    if (it == kv. end ())
+    { if (force)
+        return noString;
+      throw runtime_error ("Key \"" + key + "\" is not found");
+    }
+    return it->second;
+  }
 
 
 // Bit operations
@@ -991,12 +1042,13 @@ string unHtml (const string &s);
 
 typedef size_t int_dist;  
 constexpr int_dist int_dist_inf {numeric_limits<int_dist>::max ()};  
-inline string int_dist2name (int_dist dist)
+inline string int_dist2str (int_dist dist)
   { if (dist == int_dist_inf)
       return "INF";
     return to_string (dist);
   }
 int_dist add1 (int_dist d);
+int_dist subtract1 (int_dist d);
 
 
 
@@ -1071,7 +1123,7 @@ public:
 
 // Simple classes
 
-class Notype {};
+class Notype { int dummy {0}; };
 
 
 
@@ -1321,7 +1373,6 @@ template <typename T>
       { it = itNext;
         if (it == t. end ())
           return false;
-        itNext = it;
         itNext++;
         return true;
       }
@@ -1331,9 +1382,11 @@ template <typename T>
       { return const_cast <typename T::value_type&> (*it); }  // *set::iterator = const set::value_type
     typename T::value_type* operator-> () const
       { return & const_cast <typename T::value_type&> (*it); }  // *set::iterator = const set::value_type
-    typename T::value_type erase ()
+    void erase ()
+      { itNext = t. erase (it); }
+    typename T::value_type eraseSave ()
       { typename T::value_type val = std::move (*it);
-        itNext = t. erase (it); 
+        erase (); 
         return val;
       }
     void insert (const typename T::value_type &val)
@@ -1521,6 +1574,18 @@ template <typename T>
 
   
 
+inline bool int2char (int i,
+                      char &c)
+  { c = EOF;
+    if (i == EOF)
+      return false;
+    if (! (i >= 0 && i <= 255))
+      throw runtime_error ("Invalid character: " + to_string (i));
+    c = static_cast<char> (i);    
+    return true;
+  }
+
+
 // istream
 
 bool getChar (istream &is,
@@ -1529,9 +1594,11 @@ bool getChar (istream &is,
               
 void skipLine (istream &is);
 
+#if 0
 void readLine (istream &is,
                string &s);
   // Output: s
+#endif
 
 
 
@@ -1746,8 +1813,11 @@ template <typename T>
 struct IFStream : ifstream
 // Text file
 {
+  string pathName;
+  
+  
   IFStream () = default;
-	explicit IFStream (const string &pathName);
+	explicit IFStream (const string &pathName_arg);
 };
 
 
@@ -2141,7 +2211,7 @@ public:
     // A desrtructor should be virtual to be automatically invoked by a descendant class destructor
   virtual Root* copy () const
     { throwf ("Root::copy() is not implemented"); }
-    // Return: the same type    
+    // Return: !nullptr; type is descendant of this->type    
   virtual void qc () const
     {}
     // Input: qc_on
@@ -2215,6 +2285,8 @@ template <typename T /*Root*/>
 struct VirtNamed : Root
 {
 	virtual string getName () const = 0;
+  void saveText (ostream& os) const override
+    { os << getName (); }
 };
 
 
@@ -2251,8 +2323,6 @@ struct Named : VirtNamed
 
 
   void qc () const override;
-  void saveText (ostream& os) const override
-    { os << name; }
 	bool empty () const override
 	  { return name. empty (); }
   void clear () override
@@ -2735,6 +2805,16 @@ template <typename T>
   	  { Vector<T> other (*this);
   	    other. sort ();
   	    return other. isUniq ();
+  	  }
+  	bool addUniq (const T &value)
+  	  { if (contains (value))
+  	      return false;
+  	    (*this) << value;
+  	    return true;
+  	  }
+  	void addUniq (const Vector<T> &other)
+  	  { for (const T& value : other)
+  	      addUniq (value);
   	  }
     size_t getIntersectionSize (const Vector<T> &other) const
       // Input: *this, vec: unique
@@ -3338,6 +3418,37 @@ template <typename T, typename U /* : T */>
 
 
 
+template <typename T>
+  struct UnorderedSet : unordered_set<T>
+  {
+  private:
+    typedef unordered_set<T> P;
+  public:
+    
+    
+    UnorderedSet () = default;
+    explicit UnorderedSet (size_t size_init)
+      : unordered_set<T> (size_init)
+      {}
+    
+
+    bool insert (const T& t)
+      { check ();
+        return P::insert (t). second;
+      }        
+    bool insert (T&& t)
+      { check ();
+        return P::insert (std::move (t)). second;
+      }        
+  private:
+    void check ()
+      { if ((double) P::size () / (double) P::bucket_count () > 0.7)   // PAR
+          P::rehash (P::bucket_count () * 2);
+      }
+  };
+	
+	
+
 struct StringVector : Vector<string>
 {
 private:
@@ -3778,7 +3889,8 @@ struct Unverbose
   
 
 
-struct Chronometer : Nocopy
+struct Chronometer_CPU : Nocopy
+// For profiling
 // CPU (not astronomical) time
 // Requires: no thread is used
 {
@@ -3789,9 +3901,10 @@ struct Chronometer : Nocopy
 protected:
   clock_t startTime {noclock};
 public:
+  static constexpr Color::Type color {Color::magenta};  // PAR
 
 
-  explicit Chronometer (const string &name_arg)
+  explicit Chronometer_CPU (const string &name_arg)
     : name (name_arg)
     {}
 
@@ -3811,7 +3924,20 @@ public:
 
 
 
-struct Chronometer_OnePass : Nocopy
+struct Chronometer_CPU_OnePass : Chronometer_CPU
+{
+  explicit Chronometer_CPU_OnePass (const string &name_arg)
+    : Chronometer_CPU (name_arg)
+    { start (); }
+ ~Chronometer_CPU_OnePass ()
+    { stop (); 
+      print (cout); 
+    }
+};
+
+
+
+struct Chronometer_Wallclock_OnePass : Nocopy
 // Astronomical time
 {
 private:
@@ -3824,11 +3950,11 @@ public:
   static constexpr Color::Type color {Color::magenta};  // PAR
   
 	
-  explicit Chronometer_OnePass (const string &name_arg,
-                                ostream &os_arg = cout,
-                                bool addNewLine_arg = true,
-                                bool active_arg = true);
- ~Chronometer_OnePass ();
+  explicit Chronometer_Wallclock_OnePass (const string &name_arg,
+                                          ostream &os_arg = cout,
+                                          bool addNewLine_arg = true,
+                                          bool active_arg = true);
+ ~Chronometer_Wallclock_OnePass ();
     // Print to os
 };
 
@@ -3843,17 +3969,21 @@ private:
 	static size_t beingUsed;
 public:
 
-	const size_t n_max;
+	const uint n_max {0};
 	  // 0 <=> unknown
 	const bool active;
-	const size_t displayPeriod;
-	size_t n {0};
+	const uint displayPeriod {0};
+	uint n {0};
 	string step;
 	  // To report in case of throw
 	
 
-	explicit Progress (size_t n_max_arg = 0,
-	                   size_t displayPeriod_arg = 1);
+	explicit Progress (uint n_max_arg = 0,
+	                   uint displayPeriod_arg = 1);
+	explicit Progress (size_t n_max_arg,
+	                   size_t displayPeriod_arg = 1)
+	  : Progress ((uint) n_max_arg, (uint) displayPeriod_arg)
+	  {}
  ~Progress ();
     
 
@@ -3861,6 +3991,7 @@ public:
 private:
 	void report () const;
 	  // Output: cerr
+	  // Time: ~0.01 sec.
 public:
   void reset ()
     { n = 0; 
@@ -3916,10 +4047,24 @@ public:
 
 
 
-struct Chronometer_OnePass_cerr : Chronometer_OnePass
+inline
+  void msgThrow (const string &msg,
+                 bool force)
+    { if (force)
+      { Stderr stderr;
+        const Common_sp::Warning warning (stderr);
+        stderr << msg;
+      }
+      else
+        throw runtime_error (msg);
+    }
+   
+
+
+struct Chronometer_Wallclock_OnePass_cerr : Chronometer_Wallclock_OnePass
 {
-  explicit Chronometer_OnePass_cerr (const string &name_arg)
-    : Chronometer_OnePass (name_arg, cerr, false, qc_on && ! getQuiet ())
+  explicit Chronometer_Wallclock_OnePass_cerr (const string &name_arg)
+    : Chronometer_Wallclock_OnePass (name_arg, cerr, false, qc_on && ! getQuiet ())
     {}
 };
 
@@ -3974,7 +4119,9 @@ struct Input : Root, Nocopy
 protected:
   IFStream ifs;
   istream* is {nullptr};
+    // !nullptr
     // ifs.is_open() => is = &ifs
+  char* buffer {nullptr};
 public:
   bool eof {false};
     // End of file
@@ -3993,8 +4140,15 @@ protected:
   Input (istream &is_arg,
 	       uint displayPeriod);
 public:
+ ~Input ()
+    { delete [] buffer; }
 
 
+  const string& getPathName () const
+    { return ifs. pathName; }
+  const Progress& getProg () const
+    { return prog; }
+  void setBuffer (streamsize bufSize);
   void reset ();
 };
 	
@@ -4002,11 +4156,14 @@ public:
 
 struct LineInput : Input
 {
+  string commentStart;
+  // Output
   uint lineNum {0};
 	  // Number of lines read
 	string line;
 	  // Current line
-  string commentStart;
+  bool displayLines {false};
+    // In prog
 
 	
 	explicit LineInput (const string &fName,
@@ -4030,8 +4187,8 @@ struct LineInput : Input
 		  throw runtime_error ("No " + strQuote (prefix));
 		  return false;  // dummy
 		}
-	string lineStr (bool add1 = true) const
-	  { return "line " + to_string (lineNum + add1); }
+	string lineStr () const
+	  { return "line " + to_string (lineNum); }
 };
 	
 
@@ -4648,15 +4805,17 @@ template <typename T>
 
 ///////////////////////////////////////////////////////////////////////////
 
-struct ItemGenerator
+struct ItemGenerator 
 {
-  Progress prog;
-  
-  
 protected:
-  ItemGenerator (size_t progress_n_max,
-	               size_t progress_displayPeriod)
-	  : prog (progress_n_max, progress_displayPeriod)
+  Progress prog;
+public:
+
+
+protected:
+  ItemGenerator (uint display_max,
+	               uint displayPeriod)
+	  : prog (display_max, displayPeriod)
 	  {}
 public:
   virtual ~ItemGenerator ()
@@ -4666,7 +4825,9 @@ public:
   virtual bool next (string &item) = 0;
     // Return: false <=> end of items
     // Output: item; may be empty()
-    // Invokes: prog()
+    // Invokes: getProg()
+  virtual const Progress& getProg () const 
+    { return prog; }
 };
 
 
@@ -4674,8 +4835,7 @@ public:
 struct FileItemGenerator final : ItemGenerator, Nocopy
 {
 private:
-  string fName;
-  IFStream f;
+  LineInput f;
 public:
   const bool tsv;
   
@@ -4685,7 +4845,14 @@ public:
                      bool tsv_arg);
   
   
-  bool next (string &item) final;
+  bool next (string &item) final
+    { if (! f. nextLine ())
+        return false;
+      item = f. line;
+      return true;
+    }
+  const Progress& getProg () const final
+    { return f. getProg (); }
 };
 
   
@@ -4702,7 +4869,7 @@ public:
   const bool large;
   
   
-  RawDirItemGenerator (size_t progress_displayPeriod,
+  RawDirItemGenerator (uint progress_displayPeriod,
                        const string& dirName_arg,
                        bool large_arg);
  ~RawDirItemGenerator ();
@@ -4726,7 +4893,7 @@ private:
 public:
   
   
-  DirItemGenerator (size_t progress_displayPeriod,
+  DirItemGenerator (uint progress_displayPeriod,
                     const string& dirName,
                     bool large)
     : ItemGenerator (0, progress_displayPeriod)
@@ -4754,8 +4921,8 @@ private:
 public:
   
   
-  NumberItemGenerator (size_t progress_displayPeriod,
-                       size_t n)
+  NumberItemGenerator (uint progress_displayPeriod,
+                       uint n)
     : ItemGenerator (n, progress_displayPeriod)
     {}
   
@@ -5021,6 +5188,9 @@ protected:
     }
   bool getFlag (const string &name) const;
     // Input: keyArgs, where Key::flag = true
+  streamsize getMem (const string &name) const;
+    // Return: > 0
+    // Input: name: <natural>{K|M|G}
   string key2shortHelp (const string &name) const;
   string getProgramDirName () const
     { return getDirName (programArgs. front ()); }
