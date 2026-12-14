@@ -33,8 +33,6 @@
 * Dependencies: NCBI BLAST, HMMer, libcurl, gunzip (optional)
 *
 * Release changes:
-<<<<<<< HEAD
-=======
 *   4.2.22  12/11/2026 PD-5882  coverage error for repeated domains
 *   4.2.21  12/10/2026 PD-5880  FRAMESHIFT is preferred over INTERNAL_STOP
 *                               BLASTX is replaced by TBLASTN
@@ -55,7 +53,6 @@
 *   4.2.10  02/27/2026 PD-3272  point mutations are ignored in protein hits with internal stop codons (except the stop codon point mutations)
 *   4.2.9   02/24/2026 PD-3547  method FRAMESHIFT
 *   4.2.8   01/28/2026          refactoring of AmrMutation::frameshift
->>>>>>> dev
 *   4.2.7   01/15/2026 PD-5549  bug when there is an HMM hit with no BLAST hit
 *   4.2.6   12/05/2025          to avoid code=18 error "transfer closed with NNN bytes remaining to read": curl_easy_setopt (eh, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_0) 
 *   4.2.5   12/05/2025 PD-5507  add AMRProt-susceptible.fa to amrfinder_update.cpp
