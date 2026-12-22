@@ -36,6 +36,8 @@
 
 #include "common.hpp"
 using namespace Common_sp;
+#include "seq.hpp"
+using namespace Seq_sp;
 
 #include "common.inc"
 
@@ -44,6 +46,9 @@ using namespace Common_sp;
 namespace 
 {
   
+  
+bool translate = false;
+
   
   
 struct Segment
@@ -144,6 +149,19 @@ bool process (const string &id,
     }    
   //else
     //strUpper (seq1);
+    if (translate)
+    {
+      ASSERT (seg. isDna ());
+ 	    const Dna dna ("x", seq1, false);
+	    dna. qc ();
+	    size_t translationStart = 0;
+	    Peptide pep (dna. makePeptide (1, 11/*gencode*/, true, true, translationStart));
+	    QC_ASSERT (translationStart == 0);
+	    pep. pseudo = true;  // For qc()
+	    pep. qc ();
+	    seq1 = pep. seq;
+	    strUpper (seq1);
+    }
     constexpr size_t line_len = 60;  // PAR
     for (size_t i = 0; i < seq1. size (); i += line_len)
       cout << seq1. substr (i, line_len) << endl;
@@ -165,6 +183,7 @@ Line format for amino acid sequences : <id> <gene symbol> <product name>\n\
 Line format for nucleotide sequences : <id> <start (>=1)> <stop (>= start)> <strand (+/-)> <gene symbol> <product name>\
 ");
       addFlag ("aa", "Amino acid sequenes, otherwise nucleotide");
+      addFlag ("translate", "Translate nucleotide sequences");
 	    version = SVN_REV;
     }
 
@@ -175,6 +194,9 @@ Line format for nucleotide sequences : <id> <start (>=1)> <stop (>= start)> <str
     const string fName       = getArg ("fasta");
     const string targetFName = getArg ("target");
     const bool aa            = getFlag ("aa");
+               translate     = getFlag ("translate");
+               
+    QC_IMPLY (translate, ! aa);
     
     
     map<string/*id*/,Vector<Segment>> id2segments;

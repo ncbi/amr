@@ -127,8 +127,8 @@ fasta_checkOBJS=fasta_check.o common.o
 fasta_check:	$(fasta_checkOBJS)
 	$(CXX) $(LDFLAGS) -o $@ $(fasta_checkOBJS)
 
-fasta_extract.o:	common.hpp common.inc version.txt
-fasta_extractOBJS=fasta_extract.o common.o
+fasta_extract.o:	common.hpp common.inc seq.hpp version.txt
+fasta_extractOBJS=fasta_extract.o common.o seq.o graph.o
 fasta_extract:	$(fasta_extractOBJS)
 	$(CXX) $(LDFLAGS) -o $@ $(fasta_extractOBJS)
 

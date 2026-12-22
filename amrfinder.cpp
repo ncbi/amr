@@ -33,6 +33,7 @@
 * Dependencies: NCBI BLAST, HMMer, libcurl, gunzip (optional)
 *
 * Release changes:
+*   4.2.23  12/22/2026 PD-5900  StxTyper ver. 1.0.46 of branch "dev"
 *   4.2.22  12/11/2026 PD-5882  coverage error for repeated domains
 *   4.2.21  12/10/2026 PD-5880  FRAMESHIFT is preferred over INTERNAL_STOP
 *                               BLASTX is replaced by TBLASTN
@@ -410,7 +411,7 @@ const string dataVer_min ("2025-09-22.2");
   // 3.13: "2024-08-14.2"
   // 3.12: "2023-12-15.2"
   // 3.11: "2021-02-18.1"  
-const string stxTyperVersion ("1.0.45");  
+const string stxTyperVersion ("1.0.46");  
 
 
 

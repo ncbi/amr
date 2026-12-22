@@ -396,14 +396,14 @@ struct ThisApplication final : Application
 
     // Output
     {
-      TsvOut td (cout, 2, false);
+      TsvOut td (& cout, 2, false);
       td. usePound = false;
       batch. report (td, false);
     }
     if (! mutation_all_FName. empty ())
     {
       OFStream f (mutation_all_FName);
-      TsvOut td (f, 2, false);
+      TsvOut td (& f, 2, false);
       td. usePound = false;
       batch. report (td, true);
     }

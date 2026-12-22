@@ -33,6 +33,8 @@
 */
 
 
+// Iterators
+
 #define FOR_START(type,i,start,end)  for (type i = (start); i < (end); i++)  
 #define FOR(type,i,end)  FOR_START (type, i, 0, (end))
 // Fast FOR: precomputed end
@@ -63,13 +65,14 @@
 #include <string>
 #include <exception>
 
-
 #ifdef _MSC_VER
   #define FUNC  std::string (__FUNCSIG__) + ":\n"
 #else
   #define FUNC  std::string (__PRETTY_FUNCTION__) + ":\n"
 #endif
 
+
+// Logic errors
 
 #define ERROR_MSG(msg)                     \
   { if (! std::uncaught_exceptions ())     \
@@ -80,9 +83,7 @@
 #define NOT_IMPLEMENTED  ERROR_MSG ("NOT IMPLEMENTED")
 #define NEVER_CALL       ERROR_MSG ("NEVER CALL")
 
-
 #define QC_ASSERT(cond)  { errno = 0; if (! (cond)) ERROR_MSG (#cond) }
-
 
 namespace 
 {
@@ -95,21 +96,17 @@ namespace
     ;
 }
 
-
-// Logic errors
 #ifdef NDEBUG                                       
   #define ASSERT(cond)
 #else
   #define ASSERT(cond)  QC_ASSERT (cond)
 #endif
 
-
 #ifdef NDEBUG                                       
   #define EXEC_ASSERT(cond)  cond
 #else
   #define EXEC_ASSERT(cond)  { const bool c_ = (cond); if (! c_) ERROR_MSG (#cond); }
 #endif
-
 
 #define IMPLY(a,b)     { if (a) { ASSERT (b) }}
 #define QC_IMPLY(a,b)  { if (a) { QC_ASSERT (b) }}
@@ -141,4 +138,5 @@ namespace
 #define STR(s)  #s
 
 
-#define ASSIGN_PTR(x,y)  { ASSERT (! (x)); x = (y); }
+#define ASSIGN_PTR(x,y)  { ASSERT (! x); x = (y); }
+#define ASSIGN_EQ_PTR(x,y)  { if (x) { ASSERT (x == (y)); } else { x = (y); } }

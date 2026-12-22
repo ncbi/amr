@@ -325,7 +325,18 @@ string getStack ()
 
 
 
-//bool InputError::on = false;
+void msgThrow (const string &msg,
+               bool force)
+{ 
+  if (force)
+  { 
+    Stderr stderr;
+    const Common_sp::Warning warning (stderr);
+    stderr << msg;
+  }
+  else
+    throw runtime_error (msg);
+}
 
 
 
@@ -1715,6 +1726,7 @@ void readLine (istream &is,
 
 hash<string> str_hash;
 hash<size_t> size_hash;
+hash<const void*> ptr_hash;
 
 
 
@@ -1976,7 +1988,7 @@ void Xml::TextFile::tagEnd (const string &tag)
 Xml::BinFile::~BinFile ()
 {
 	rootTag. reset ();
-	for (const string& name : names. num2elem)
+	for (const string& name : names. getVec ())
 		os << name << '\n';
 }
 
@@ -2161,22 +2173,23 @@ bool StringVector::same (const StringVector &vec,
 
 
 
-void StringVector::to_xml (Xml::File &f,
-                           const string &tag)
+void to_xml (StringVector &vec,
+             Xml::File &f,
+             const string &tag)
 {
-  if (empty ())
+  if (vec. empty ())
   	return;
 
-  sort ();
+  vec. sort ();
 
   const Xml::Tag xml (f, tag);
-  for (const string& s : *this)
+  for (const string& s : vec)
   {
 	  const Xml::Tag xml_item (f, "item");
     f. print (s);
   }
 
-  clear ();
+  vec. clear ();
 }
 
 

@@ -1025,92 +1025,6 @@ struct DnaAnnot final : Root
 
 
 
-#if 0
-struct Mutation final : Root
-{
-  bool prot {false};
-  string geneName;
-    // May be empty()
-  // !prot => positive strand
-  size_t pos {no_index};
-    // In reference
-    // != no_index
-  string ref;
-  string allele;
-  bool frameshift {false};
-    // => prot
-  
-  bool ambig {false};
-    // Function of allele
-    
-
-  Mutation (bool prot_arg,
-            const string& line);
-  Mutation (string geneName_arg,
-            size_t pos_arg,
-            string ref_arg,
-            string allele_arg)
-    : prot (! geneName_arg. empty ())
-    , geneName (geneName_arg)
-    , pos (pos_arg)
-    , ref (ref_arg)
-    , allele (allele_arg)
-    { setAmbig (); }
-  Mutation (string geneName_arg,
-            size_t pos_arg,
-            string ref_arg,
-            string allele_arg,
-            bool frameshift_arg);
-private:
-  void setAmbig ();
-public:
-  Mutation () = default;
-  Mutation (const Mutation&) = default;
-  Mutation& operator= (const Mutation&) = default;
-  Mutation (Mutation&&) = default;
-  Mutation& operator= (Mutation&&) = default;
-  void qc () const override;
-  void saveText (ostream &os) const override
-    { if (prot)
-        os << geneName << '-' << nvl (ref, "ins") << pos + 1 << (frameshift ? "fs" : nvl (allele, "del")); 
-      else
-        os <<                    nvl (ref, "INS") << pos + 1 <<                      nvl (allele, "DEL"); 
-    }
-    
-
-  bool operator== (const Mutation& other) const
-    { return    prot       == other. prot
-             && geneName   == other. geneName
-             && pos        == other. pos
-             && ref        == other. ref
-             && allele     == other. allele
-             && frameshift == other. frameshift;
-    }
-  bool operator< (const Mutation& other) const;
-  struct Hash
-  { size_t operator() (const Mutation &mut) const
-      { static hash<string> strHash;
-        return   (size_t) mut. prot
-               ^ strHash (mut. geneName) 
-               ^          mut. pos 
-               ^ strHash (mut. ref) 
-               ^ strHash (mut. allele)
-               ^ (size_t) mut. frameshift;
-      }
-  };  
-  size_t stop () const
-    { return pos + ref. size (); }
-
-  // Requires: !prot
-  bool isFrameshift () const
-    { return difference (ref. size (), allele. size ()) % 3; }
-  void replace (Dna &refDna) const;
-    // Update: refDna
-};
-#endif
-
-    
-
 struct Mutation : Root
 {
   static constexpr char delimiter {'_'};
@@ -1225,13 +1139,15 @@ public:
 
   struct Hash
   { size_t operator() (const Mutation &mut) const
-      { static hash<string> strHash;
-        return   (size_t) mut. prot
-               ^ strHash (mut. gene) 
-               ^          mut. pos_real
-               ^ strHash (mut. reference) 
-               ^ strHash (mut. allele)
-               ^          mut. frameshift;
+      { 
+        HashAggregate a;
+        a << mut. prot
+          << mut. gene
+          << mut. pos_real
+          << mut. reference
+          << mut. allele
+          << mut. frameshift;
+        return a ();
       }
   };  
 };
