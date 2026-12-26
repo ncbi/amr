@@ -1340,6 +1340,37 @@ struct ThisApplication final : ShellApplication
           fastaCheck (dna_flat, false, qcS, logFName, nDna, dnaLen_max, dnaLen_total, noString); 
           const string blastx ("tblastn" /*dnaLen_max > 100000 ? "tblastn" : "blastx"*/);  // PAR  // SB-3643, PD-5880
 
+          // Do not search the proteins whose hits amr_report discards: those of other organisms (alien_prots),
+          // and mutation proteins if there is no organism (BlastAlignment::good())
+          StringVector alien;  // Accessions
+          if (! organism1. empty ())
+            for (const string tsv : {"mutation", "susceptible"})
+            {
+              const TextTable tab (db + "/AMRProt-" + tsv + ".tsv");
+              tab. qc ();
+              for (const StringVector& row : tab. rows)
+                if (row [tab. col2num ("taxgroup")] != organism1)
+                  alien << row [tab. col2num ("accession_version")];
+            }
+          alien. sort ();
+          for (const string fa : {"/AMRProt.fa", "/AMRProt-susceptible.fa"})
+          {
+            LineInput in (db + fa);
+            OFStream out (tmp + fa);
+            bool keep = false;
+            while (in. nextLine ())
+            {
+              if (isLeft (in. line, ">"))
+              {
+                const StringVector field (in. line. substr (1), '|', false);  // accession[:pos:mutation]|part|parts|famId|gene|resistance|...
+                keep =    ! alien. containsFast (field [0]. substr (0, field [0]. find (':')))
+                       && (! organism1. empty () || field [5] != "mutation");
+              }
+              if (keep)
+                out << in. line << '\n';
+            }
+          }
+
     			stderr. section ("Running " + blastx);
     			findProg (blastx);
           {
@@ -1358,7 +1389,7 @@ struct ThisApplication final : ShellApplication
         			if (threads_max > 1)
         			{
           		  createDirectory (tmp + "/AMRProt_chunk");
-          		  exec (fullProg ("fasta2parts") + " " + shellQuote (db + "/AMRProt.fa") + " " + to_string (threads_max) + " " + tmp + "/AMRProt_chunk" + qcS + " -log " + logFName, logFName);
+          		  exec (fullProg ("fasta2parts") + " " + tmp + "/AMRProt.fa " + to_string (threads_max) + " " + tmp + "/AMRProt_chunk" + qcS + " -log " + logFName, logFName);
           		  createDirectory (tmp + "/tblastn_dir");
           		  createDirectory (tmp + "/tblastn_dir.err");
                 Threads th (threads_max - 1, true);  
@@ -1370,7 +1401,7 @@ struct ThisApplication final : ShellApplication
           		  tblastnChunks = true;
           	  }
           	  else
-          			exec (fullProg ("tblastn") + "  -subject " + dna_flat + "  -query " + tmp + "/db/AMRProt.fa  "
+          			exec (fullProg ("tblastn") + "  -subject " + dna_flat + "  -query " + tmp + "/AMRProt.fa  "
               			  + tblastn_par + Seq_sp::Hsp::format_par (true) + "  -out " + tmp + "/blastx > /dev/null 2> " + tmp + "/tblastn-err", tmp + "/tblastn-err");
             }
           }
@@ -1396,7 +1427,7 @@ struct ThisApplication final : ShellApplication
          			const Chronometer_Wallclock_OnePass_cerr cop (blastx + " (for susceptible)");
               const string tblastn_par (string (Seq_sp::Hsp::blastp_slow) + "  -window_size 15  -threshold 100  -db_gencode " + to_string (gencode));  // SB-3643, PD-4522
         			findProg ("tblastn");
-        			exec (fullProg ("tblastn") + "  -subject " + dna_flat + "  -query " + tmp + "/db/AMRProt-susceptible.fa"
+        			exec (fullProg ("tblastn") + "  -subject " + dna_flat + "  -query " + tmp + "/AMRProt-susceptible.fa"
             			  + tblastn_par + Seq_sp::Hsp::format_par (true) + "  -out " + tmp + "/blastx-slow > /dev/null 2> " + tmp + "/tblastn-slow-err", tmp + "/tblastn-slow-err");
               slowBlastx = true;
             }
