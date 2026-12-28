@@ -99,6 +99,7 @@ struct ThisApplication final : ShellApplication
 
     // Cf. amrfinder_update.cpp
     StringVector dnaPointMuts;
+    map<string/*taxgroup*/,StringVector/*accessions*/> taxgroup2accs;
     {
       LineInput f (dbDir + "taxgroup.tsv", verbose () ? 1 : 0);
       while (f. nextLine ())
@@ -112,6 +113,7 @@ struct ThisApplication final : ShellApplication
         QC_ASSERT (! contains (taxgroup, ' '));
         if (n)
           dnaPointMuts << taxgroup;
+        taxgroup2accs [taxgroup];
       }
     }    
     
@@ -122,6 +124,56 @@ struct ThisApplication final : ShellApplication
 	  exec (fullProg ("makeblastdb") + " -in " + tmp + "/db/AMR_CDS.fa" + "  -dbtype nucl  -logfile " + tmp + "/makeblastdb.AMR_CDS", tmp + "/makeblastdb.AMR_CDS");  
     for (const string& dnaPointMut : dnaPointMuts)
   	  exec (fullProg ("makeblastdb") + " -in " + tmp + "/db/AMR_DNA-" + dnaPointMut + ".fa  -dbtype nucl  -logfile " + tmp + "/makeblastdb.AMR_DNA-" + dnaPointMut, tmp + "/makeblastdb.AMR_DNA-" + dnaPointMut);
+
+    // Queries of the tblastn searches of amrfinder without the proteins whose hits amr_report discards (alien_prots, BlastAlignment::good ()):
+    //   AMRProt.nomut.fa:           AMRProt.fa without mutation proteins
+    //   AMRProt-<taxgroup>.mut.fa:  mutation proteins of AMRProt.fa for <taxgroup>
+    //   AMRProt-<taxgroup>.susc.fa: proteins of AMRProt-susceptible.fa for <taxgroup>
+    for (const string tsv : {"mutation", "susceptible"})  // Cf. amr_report.cpp
+    {
+      LineInput f (dbDir + "AMRProt-" + tsv + ".tsv");
+      while (f. nextLine ())
+        if (! isLeft (f. line, "#"))
+        {
+          istringstream iss (f. line);
+          string taxgroup, geneSymbol, accession;
+          iss >> taxgroup;
+          if (tsv == "susceptible")
+            iss >> geneSymbol;
+          iss >> accession;
+          QC_ASSERT (! accession. empty ());
+          taxgroup2accs [taxgroup] << accession;
+        }
+    }
+    const auto filterFasta = [&dbDir] (const string &inFName, const string &outFName, auto keep)
+      { LineInput f (dbDir + inFName);
+        OFStream out (dbDir + outFName);
+        bool keepSeq = false;
+        while (f. nextLine ())
+        {
+          if (isLeft (f. line, ">"))
+          {
+            const StringVector field (f. line. substr (1), '|', false);  // accession[:pos:mutation]|part|parts|famId|gene|resistance|reportable|subclass|class|product
+            if (field. size () != 10)
+              throw runtime_error ("Bad header in " + inFName + ": " + f. line);
+            keepSeq = keep (field [0]. substr (0, field [0]. find (':')), field [5]);
+          }
+          if (keepSeq)
+            out << f. line << '\n';
+        }
+      };
+    filterFasta ("AMRProt.fa", "AMRProt.nomut.fa", [] (const string &/*accession*/, const string &resistance) { return resistance != "mutation"; });
+    for (const auto& it : taxgroup2accs)
+    {
+      StringVector alien;
+      for (const auto& other : taxgroup2accs)
+        if (other. first != it. first)
+          alien << other. second;
+      alien. sort ();
+      filterFasta ("AMRProt.fa", "AMRProt-" + it. first + ".mut.fa", [&alien] (const string &accession, const string &resistance) { return resistance == "mutation" && ! alien. containsFast (accession); });
+      if (fileExists (dbDir + "AMRProt-susceptible.fa"))  // Not downloaded by amrfinder_update before version 4.2.5
+        filterFasta ("AMRProt-susceptible.fa", "AMRProt-" + it. first + ".susc.fa", [&alien] (const string &accession, const string &/*resistance*/) { return ! alien. containsFast (accession); });
+    }
   }
 };
 
