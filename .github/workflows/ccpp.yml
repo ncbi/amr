@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - name: Setup tmate session
       uses: mxschmitt/action-tmate@v3
       if: ${{ github.event_name == 'workflow_dispatch' && inputs.debug_enabled }}
@@ -41,7 +41,7 @@ jobs:
       run: ./amrfinder -u 2>&1 | fgrep 'Skipping update'
     - name: make github_binaries
       run: make github_binaries
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
           name: release-binary-linux-x86_64.tar.gz
           path: amrfinder_binaries_v*.tar.gz
@@ -49,7 +49,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - name: Setup tmate session
       uses: mxschmitt/action-tmate@v3
       if: ${{ github.event_name == 'workflow_dispatch' && inputs.debug_enabled }}
@@ -74,7 +74,7 @@ jobs:
         make github_binaries
         version=`cat version.txt`
         mv amrfinder_binaries_v$version.tar.gz amrfinder_binaries_linux_aarch64_v$version.tar.gz
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
           name: release-binary-linux-arm64.tar.gz
           path: amrfinder_binaries_linux_aarch64_v*.tar.gz
